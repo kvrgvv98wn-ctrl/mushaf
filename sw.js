@@ -1,4 +1,4 @@
-const CACHE = "mushaf-v5";
+const CACHE = "mushaf-v8";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(["./index.html", "./manifest.webmanifest"].map(u=>c.add(u)))));
   self.skipWaiting();
