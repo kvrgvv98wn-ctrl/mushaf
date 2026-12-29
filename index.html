@@ -482,20 +482,26 @@ const arNum=n=>String(n).replace(/\d/g,d=>AR_NUM[d]);
 let prayerData=null;       // {timings, hijri, gregorian, cityLabel}
 let prayerTimer=null, adhanFiredFor="", reminderFiredFor="";
 function methodForCoords(lat,lon){
-  if(lat>=22&&lat<=32&&lon>=25&&lon<=36)return 5;   // مصر: الهيئة المصرية العامة للمساحة
-  if(lat>=16&&lat<=33&&lon>=34&&lon<=56)return 4;   // السعودية والخليج: أم القرى
+  if(lat>=28.5&&lat<=30.2&&lon>=46.5&&lon<=48.6)return 9;   // الكويت
+  if(lat>=24.4&&lat<=26.3&&lon>=50.7&&lon<=51.8)return 10;  // قطر
+  if(lat>=22.5&&lat<=26.6&&lon>=51&&lon<=56.6)return 8;     // الإمارات والخليج
+  if(lat>=36&&lat<=42.5&&lon>=26&&lon<=45)return 13;        // تركيا
+  if(lat>=41&&lat<=51.5&&lon>=-5.5&&lon<=8.2)return 12;      // فرنسا
+  // مصر: الهيئة المصرية العامة للمساحة (الحد الشرقي قبل غزة عشان ما تاخدش طريقة مصر)
+  if(lat>=22&&lat<=32&&lon>=25&&lon<=34.3)return 5;
+  if(lat>=16&&lat<=33&&lon>=36.5&&lon<=56)return 4;   // السعودية: أم القرى
   if(lon<=-30)return 2;                               // أمريكا الشمالية: ISNA
   return 3;                                           // أوروبا وباقي العالم: رابطة العالم الإسلامي
 }
 function hasKnownLocation(){
   // الموقع معروف لو GPS نجح قبل كده، أو المستخدم اختار مدينة يدوياً (locAuto=false)
-  return settings.lat!=null||settings.locAuto===false;
+  return settings.lat!=null||(settings.locAuto===false&&!!CITIES[settings.city]);
 }
 function coords(){
   if(settings.lat!=null&&settings.lon!=null)
     return {lat:settings.lat,lon:settings.lon,label:settings.cityName||"موقعي الحالي"};
-  if(settings.locAuto===false){
-    const c=CITIES[settings.city]||CITIES[0];
+  if(settings.locAuto===false&&CITIES[settings.city]){
+    const c=CITIES[settings.city];
     return {lat:c[1],lon:c[2],label:c[0]};
   }
   // الموقع لسه مش معروف: ممنوع نفترض مدينة افتراضية.
@@ -534,7 +540,9 @@ function adhanWarnHtml(){
     const notif=Android.hasNotificationPermission();
     const exact=!Android.canScheduleExactAlarms||Android.canScheduleExactAlarms();
     const full=!Android.canUseFullScreenIntent||Android.canUseFullScreenIntent();
-    if(notif&&exact&&full)return "";
+    const battery=!Android.isIgnoringBatteryOptimizations
+      ||Android.isIgnoringBatteryOptimizations();
+    if(notif&&exact&&full&&battery)return "";
     let h=`<div class="card loc-prompt" style="text-align:right">
       <div style="font-weight:900;font-size:17px">🔔 عشان الأذان يظهر بره على الشاشة</div>`;
     if(!notif)h+=`<p class="note">إشعارات التطبيق مقفولة، فالأذان مش هيظهر على شاشة القفل.</p>
@@ -549,6 +557,10 @@ function adhanWarnHtml(){
     if(!full)h+=`<p class="note">«إشعارات ملء الشاشة» مش مسموحة، فشاشة الأذان مش هتفتح لوحدها على شاشة القفل.</p>
       <div class="row" style="justify-content:center;margin:8px 0">
         <button class="btn-gold" data-adhan-full>اسمح بشاشة الأذان الكاملة</button>
+      </div>`;
+    if(!battery)h+=`<p class="note">توفير البطارية ممكن يأخّر الأذان أو يوقّف تحديث الويدجت، خصوصاً على هواتف شاومي وسامسونج وهواوي.</p>
+      <div class="row" style="justify-content:center;margin:8px 0">
+        <button class="btn-gold" data-adhan-battery>استثنِ المصحف من توفير البطارية</button>
       </div>`;
     return h+"</div>";
   }catch(e){return ""}
@@ -565,6 +577,9 @@ function bindAdhanWarn(root){
   (root||document).querySelectorAll("[data-adhan-exact]").forEach(b=>
     b.onclick=()=>{try{Android.requestExactAlarm()}catch(e){}
       toast("فعّل «السماح بتعيين المنبهات والتذكيرات» للمصحف")});
+  (root||document).querySelectorAll("[data-adhan-battery]").forEach(b=>
+    b.onclick=()=>{try{Android.requestIgnoreBatteryOptimizations()}catch(e){}
+      toast("اضغط «سماح» عشان الأذان ما يتأخرش بسبب توفير البطارية")});
 }
 function bindLocationPrompt(root){
   (root||document).querySelectorAll("[data-loc-gps]").forEach(b=>
@@ -651,21 +666,47 @@ async function autoLocation(){
   toast("هنحدد موقعك لوحدنا عشان مواقيت الصلاة تكون صح، اضغط «سماح»");
   setTimeout(()=>detectLocation(false),600);
 }
+function pushPrayerToNative(c){
+  // tz مهمة: منبه الأذان الأصلي لازم يرن بتوقيت مدينة المواقيت،
+  // مش بتوقيت الموبايل لو المدينة المختارة في بلد تانية.
+  try{if(window.Android&&Android.setPrayerTimes)Android.setPrayerTimes(JSON.stringify(
+    {timings:prayerData.timings,hijri:hijriString(),label:c.label,lat:c.lat,lon:c.lon,tz:prayerData.tz||settings.tz||"",adhan:settings.adhan,preReminder:settings.preReminder!==false}))}catch(e){}
+}
 async function fetchPrayer(){
   const c=coords();
   if(!c){
     prayerData=null;
     const e=new Error("no location yet");e.code="NO_LOCATION";throw e;
   }
-  const d=new Date(), dd=String(d.getDate()).padStart(2,"0"),
+  // تاريخ اليوم بتوقيت مدينة المواقيت نفسها (لو اخترت مدينة في بلد تانية
+  // وتاريخها مختلف عن تاريخ موبايلك، المواقيت لازم تكون ليومها هي).
+  let d=new Date();
+  try{if(settings.tz)d=new Date(new Date().toLocaleString("en-US",{timeZone:settings.tz}))}catch(e){}
+  const dd=String(d.getDate()).padStart(2,"0"),
         mm=String(d.getMonth()+1).padStart(2,"0"), yy=d.getFullYear();
   const url=`https://api.aladhan.com/v1/timings/${dd}-${mm}-${yy}?latitude=${c.lat}&longitude=${c.lon}&method=${settings.method}`;
-  const r=await fetch(url); if(!r.ok) throw new Error("prayer http "+r.status);
-  const j=await r.json();
+  let j=null;
+  try{
+    const r=await fetch(url); if(!r.ok) throw new Error("prayer http "+r.status);
+    j=await r.json();
+  }catch(e){
+    // من غير نت: نستخدم مواقيت النهاردة المحفوظة لنفس المكان والطريقة
+    // بدل ما الصفحة تبقى فاضية رغم إننا جبناها من شوية.
+    const cache=store.get("prayerCache",null);
+    if(cache&&cache.fetchedOn===new Date().toDateString()
+        &&Math.abs(cache.lat-c.lat)<0.01&&Math.abs(cache.lon-c.lon)<0.01
+        &&cache.method===settings.method){
+      prayerData=cache;
+      pushPrayerToNative(c);
+      return prayerData;
+    }
+    throw e;
+  }
   markSync("prayer","Aladhan (مواقيت الصلاة وتقويم أم القرى)");
   prayerData={timings:j.data.timings,hijri:j.data.date.hijri,gregorian:j.data.date.gregorian,cityLabel:c.label,fetchedOn:new Date().toDateString(),tz:(j.data.meta&&j.data.meta.timezone)||""};
-  try{if(window.Android&&Android.setPrayerTimes)Android.setPrayerTimes(JSON.stringify(
-    {timings:prayerData.timings,hijri:hijriString(),label:c.label,lat:c.lat,lon:c.lon,adhan:settings.adhan,preReminder:settings.preReminder!==false}))}catch(e){}
+  if(prayerData.tz&&settings.tz!==prayerData.tz){settings.tz=prayerData.tz;saveSettings()}
+  store.set("prayerCache",Object.assign({},prayerData,{lat:c.lat,lon:c.lon,method:settings.method}));
+  pushPrayerToNative(c);
   return prayerData;
 }
 function cityNow(){
@@ -1678,7 +1719,7 @@ function viewSettings(){
         <button class="toolbtn" id="uiPlus">A+</button>
       </div></div>
     <a class="setrow" href="#/about" style="display:flex">
-      <div><div class="t">عن التطبيق والمصادر</div><div class="d">الإصدار ٢.١ — تأسس في 29 ديسمبر 2026</div></div>
+      <div><div class="t">عن التطبيق والمصادر</div><div class="d">الإصدار ٢.٢ — تأسس في 29 ديسمبر 2026</div></div>
       <div style="color:var(--gold2);font-size:20px">⬅</div></a>
     <a class="setrow" href="#/terms" style="display:flex">
       <div><div class="t">الشروط والأحكام</div><div class="d">مصادر المحتوى وقواعد الاستخدام</div></div>
@@ -1689,7 +1730,7 @@ function viewSettings(){
   </div>
   <div class="card" style="margin-top:22px;text-align:center">
     <div style="font-family:'Amiri',serif;font-size:26px;color:var(--gold2)">المصحف</div>
-    <div class="note" style="margin-top:6px">الإصدار ٢.١ — تطوير: محمد مسعود<br>
+    <div class="note" style="margin-top:6px">الإصدار ٢.٢ — تطوير: محمد مسعود<br>
     تأسس في 29 ديسمبر 2026<br>
     نص القرآن بالرسم العثماني من Quran.com (نص Tanzil v1.1 — tanzil.net)،<br>والتلاوة بأصوات كبار القرّاء،<br>
     التفسير من التفسير الميسر عبر Quran.com، والأذكار والأدعية من حصن المسلم،<br>
@@ -3159,13 +3200,13 @@ function viewAbout(){
   setNav("settings");
   app.innerHTML=`
   <div class="page-head"><a class="back" href="#/settings">➔</a>
-    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٢.١</div></div></div>
+    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٢.٢</div></div></div>
   <div class="card" style="padding:20px;margin-top:14px;font-size:16px;line-height:2">
     <div style="font-family:'Amiri',serif;font-size:30px;color:var(--gold2);text-align:center">المصحف</div>
     <p style="text-align:center;color:var(--muted)">القرآن الكريم قراءة واستماعاً، مع مواقيت الصلاة والأذكار وخدمات إسلامية يومية.</p>
     <p><b>المطوّر:</b> محمد مسعود<br>
     <b>تأسس في:</b> 29 ديسمبر 2026<br>
-    <b>الإصدار:</b> ١.٥</p>
+    <b>الإصدار:</b> ٢.٢</p>
     <p id="deviceCount" style="color:var(--muted)">📱 أجهزة تستخدم التطبيق: جارٍ العدّ…</p>
     <p><b>المصادر:</b></p>
     <ul style="margin:0;padding-inline-start:22px">
@@ -3272,8 +3313,8 @@ fetchPrayer().then(()=>startPrayerTicker(null))
    الإصدار الحالي مضمّن هنا، وبيتقارن بـversion.json على الموقع الرسمي.
    لو في أحدث، يظهر شريط «في تحديث جديد» كل مرة التطبيق يفتح لحد ما يتحدّث
    (الإغلاق بيخفيه للمرة دي بس، من غير ما يتحفظ). */
-const MUSHAF_VERSION_CODE=12;
-const MUSHAF_VERSION_NAME="2.1";
+const MUSHAF_VERSION_CODE=13;
+const MUSHAF_VERSION_NAME="2.2";
 window.__MUSHAF_VERSION_CODE__=MUSHAF_VERSION_CODE;
 /* ===== عدّاد الأجهزة (زي خدماتي) =====
    رقم عشوائي مجهول لكل جهاز، بيتبعت مرة في اليوم لجدول mushaf_opens
@@ -3316,7 +3357,7 @@ async function loadDeviceCount(){
   const el=$("#deviceCount");if(!el)return;
   try{
     const r=await fetch(MUSHAF_SUPABASE_URL+
-      "/rest/v1/mushaf_opens?select=device_id&limit=10000",
+      "/rest/v1/mushaf_opens?select=device_id&limit=50000",
       {headers:mushafApiHeaders()});
     if(!r.ok)throw new Error("counter");
     const rows=await r.json();
@@ -3334,7 +3375,6 @@ function placeUpdateBar(){
 }
 async function checkForUpdate(){
   if(updateDismissed)return;
-  lastUpdateCheck=Date.now();
   try{
     const ctrl=("AbortController" in window)?new AbortController():null;
     const timer=ctrl?setTimeout(()=>ctrl.abort(),8000):null;
@@ -3342,6 +3382,7 @@ async function checkForUpdate(){
       {cache:"no-store",signal:ctrl?ctrl.signal:undefined});
     if(timer)clearTimeout(timer);
     if(!r.ok)return;
+    lastUpdateCheck=Date.now(); // الفشل (من غير نت) ما يمنعش المحاولة بعد ساعة
     const v=await r.json();
     if(!v||!(Number(v.versionCode)>MUSHAF_VERSION_CODE))return;
     const bar=$("#updateBar");if(!bar)return;
@@ -3369,7 +3410,11 @@ $("#updateClose").addEventListener("click",()=>{
 try{new MutationObserver(placeUpdateBar).observe($("#player"),{attributes:true,attributeFilter:["class"]});}catch(e){}
 checkForUpdate();
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden&&Date.now()-lastUpdateCheck>3600000)checkForUpdate();
+  if(document.hidden)return;
+  if(Date.now()-lastUpdateCheck>3600000)checkForUpdate();
+  // الرجوع من إعدادات الإشعارات/المنبه/البطارية: نعيد رسم الصفحة
+  // عشان بطاقة التحذير تختفي لو الإذن اتفعّل خلاص.
+  if(document.querySelector("[data-adhan-notif],[data-adhan-exact],[data-adhan-full],[data-adhan-battery]"))route();
 });
 window.addEventListener("online",()=>checkForUpdate());
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
