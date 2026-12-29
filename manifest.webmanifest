@@ -1,0 +1,15 @@
+{
+  "name": "المصحف",
+  "short_name": "المصحف",
+  "description": "القرآن الكريم قراءة واستماعاً، مواقيت الصلاة والأذان، التقويم الهجري والأذكار",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html#/widget",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#04150f",
+  "theme_color": "#06231a",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
