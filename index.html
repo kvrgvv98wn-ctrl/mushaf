@@ -1930,7 +1930,7 @@ function viewSettings(){
         <button class="toolbtn" id="uiPlus">A+</button>
       </div></div>
     <a class="setrow" href="#/about" style="display:flex">
-      <div><div class="t">عن التطبيق والمصادر</div><div class="d">الإصدار ٢.٤ — تأسس في 29 ديسمبر 2026</div></div>
+      <div><div class="t">عن التطبيق والمصادر</div><div class="d">الإصدار ٢.٦ — تأسس في 29 ديسمبر 2026</div></div>
       <div style="color:var(--gold2);font-size:20px">⬅</div></a>
     <a class="setrow" href="#/terms" style="display:flex">
       <div><div class="t">الشروط والأحكام</div><div class="d">مصادر المحتوى وقواعد الاستخدام</div></div>
@@ -1941,7 +1941,7 @@ function viewSettings(){
   </div>
   <div class="card" style="margin-top:22px;text-align:center">
     <div style="font-family:'Amiri',serif;font-size:26px;color:var(--gold2)">المصحف</div>
-    <div class="note" style="margin-top:6px">الإصدار ٢.٤ — تطوير: محمد مسعود<br>
+    <div class="note" style="margin-top:6px">الإصدار ٢.٦ — تطوير: محمد مسعود<br>
     تأسس في 29 ديسمبر 2026<br>
     نص القرآن بالرسم العثماني من Quran.com (نص Tanzil v1.1 — tanzil.net)،<br>والتلاوة بأصوات كبار القرّاء،<br>
     التفسير من التفسير الميسر عبر Quran.com، والأذكار والأدعية من حصن المسلم،<br>
@@ -3411,13 +3411,13 @@ function viewAbout(){
   setNav("settings");
   app.innerHTML=`
   <div class="page-head"><a class="back" href="#/settings">➔</a>
-    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٢.٤</div></div></div>
+    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٢.٦</div></div></div>
   <div class="card" style="padding:20px;margin-top:14px;font-size:16px;line-height:2">
     <div style="font-family:'Amiri',serif;font-size:30px;color:var(--gold2);text-align:center">المصحف</div>
     <p style="text-align:center;color:var(--muted)">القرآن الكريم قراءة واستماعاً، مع مواقيت الصلاة والأذكار وخدمات إسلامية يومية.</p>
     <p><b>المطوّر:</b> محمد مسعود<br>
     <b>تأسس في:</b> 29 ديسمبر 2026<br>
-    <b>الإصدار:</b> ٢.٤</p>
+    <b>الإصدار:</b> ٢.٦</p>
     <p><b>المصادر:</b></p>
     <ul style="margin:0;padding-inline-start:22px">
       <li>نص القرآن بالرسم العثماني: Quran.com (نص Tanzil v1.1)</li>
@@ -3461,7 +3461,7 @@ function viewAbout(){
     <div style="font-size:16px;line-height:2">
       <b>المطوّر:</b> محمد مسعود<br>
       <b>تأسس في:</b> 29 ديسمبر 2026<br>
-      <b>الإصدار:</b> ٢.٤
+      <b>الإصدار:</b> ٢.٦
     </div>
     <div style="font-weight:900;margin-top:14px">📩 تواصل معي</div>
     <div class="row" style="justify-content:center;margin-top:10px">
@@ -3683,11 +3683,11 @@ autoLocation();
 fetchPrayer().then(()=>startPrayerTicker(null))
   .catch(e=>{if(e&&e.code==="NO_LOCATION")ensureHijri().catch(()=>{})});
 /* ===== فحص التحديثات =====
-   الإصدار الحالي مضمّن هنا، وبيتقارن بـversion.json على الموقع الرسمي.
+   الإصدار الحالي مضمّن هنا، وبيتقارن بـversion.json من مستودع GitHub مباشرة (raw) عشان ما يتأخرش مع نشر GitHub Pages.
    لو في أحدث، يظهر شريط «في تحديث جديد» كل مرة التطبيق يفتح لحد ما يتحدّث
    (الإغلاق بيخفيه للمرة دي بس، من غير ما يتحفظ). */
-const MUSHAF_VERSION_CODE=15;
-const MUSHAF_VERSION_NAME="2.4";
+const MUSHAF_VERSION_CODE=17;
+const MUSHAF_VERSION_NAME="2.6";
 window.__MUSHAF_VERSION_CODE__=MUSHAF_VERSION_CODE;
 /* ===== عدّاد الأجهزة (زي خدماتي) =====
    رقم عشوائي مجهول لكل جهاز، بيتبعت مرة في اليوم لجدول mushaf_opens
@@ -3751,7 +3751,7 @@ async function checkForUpdate(){
   try{
     const ctrl=("AbortController" in window)?new AbortController():null;
     const timer=ctrl?setTimeout(()=>ctrl.abort(),8000):null;
-    const r=await fetch("https://kvrgvv98wn-ctrl.github.io/mushaf/version.json?t="+Date.now(),
+    const r=await fetch("https://raw.githubusercontent.com/kvrgvv98wn-ctrl/mushaf/main/version.json?t="+Date.now(),
       {cache:"no-store",signal:ctrl?ctrl.signal:undefined});
     if(timer)clearTimeout(timer);
     if(!r.ok)return;
