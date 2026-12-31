@@ -1109,6 +1109,14 @@ body.ivory-home .ayah-day .ad-side{text-align:center}
 body.ivory-home .ayah-day .txt{text-align:center}
 body.ivory-home .ayah-day .ad-circles{justify-content:center}
 @media(max-width:380px){.mk-c .c{width:58px;height:58px}.mk-greet{font-size:21px}.mk-cd b{font-size:20px}.mk-np-btn{font-size:12px;padding:8px 9px}}
+
+.home-all-surahs .surah{content-visibility:auto;contain-intrinsic-size:auto 76px}
+/* v3.1 iPhone reading/player fixes */
+.reading{text-align:right!important;line-height:2.05!important;padding-bottom:190px!important;word-spacing:normal!important}
+.player{bottom:calc(84px + env(safe-area-inset-bottom))!important;padding:10px 12px!important;gap:8px!important}
+.player .t{font-size:14px!important}.player .r{font-size:12px!important}
+.pbtn{width:52px;height:52px}.pbtn.sm{width:38px;height:38px}
+@media(max-width:430px){.player{inset-inline:8px}.player .t{white-space:normal;line-height:1.25}.player .r{white-space:normal;line-height:1.25}}
 </style>
 </head>
 <body>
@@ -1738,7 +1746,7 @@ function playCurrentAyah(){
   store.set("lastRead",{surah:playState.surah,ayah:playState.idx+1});
   const a=playState.ayahs[playState.idx];
   if(!a||!a.audio){toast("لا يوجد صوت لهذه الآية");return}
-  if(audio.src!==a.audio)audio.src=a.audio;
+  audio.muted=false;audio.volume=1;if(audio.src!==a.audio){audio.src=a.audio;audio.load()}
   const pr=audio.play();
   if(pr&&pr.then)pr.then(()=>{if(playState){playState.playing=true;playState.errors=0;updatePlayerUI()}})
     .catch(err=>{if(!playState)return;playState.playing=false;updatePlayerUI();
@@ -1779,7 +1787,7 @@ audio.addEventListener("error",()=>{
 });
 $("#pToggle").onclick=()=>{
   if(!playState) return;
-  if(audio.paused){const pr=audio.play();if(pr&&pr.catch)pr.catch(()=>{playState.playing=false;updatePlayerUI();toast("تعذر تشغيل الصوت، تأكد من النت")});playState.playing=true}
+  if(audio.paused){audio.muted=false;audio.volume=1;if(!audio.src)playCurrentAyah();else{const pr=audio.play();if(pr&&pr.catch)pr.catch(()=>{playState.playing=false;updatePlayerUI();toast("اضغط ▶ تاني، واتأكد إن زرار الصامت مقفول")});playState.playing=true}}
   else{audio.pause();playState.playing=false}
   updatePlayerUI();
 };
@@ -2008,8 +2016,8 @@ async function viewHome(){
       <div class="cont-pct">تمت قراءة 0%</div></div>
     <div class="cont-arrow">▶</div></a>`}
   ${ayahDayHtml()}
-  <div class="mk-sec"><h2>السورة المقترحة</h2><a href="#/ajza">عرض الكل ‹</a></div>
-  <div>${[18,36,67].map(n=>surahRow(SURAHS[n-1])).join("")}</div>
+  <div class="mk-sec"><h2>المصحف كله صوت</h2><a href="#/ajza">${arNum(114)} سورة</a></div>
+  <div class="home-all-surahs">${SURAHS.map(s=>surahRow(s)).join("")}</div>
 `;
   bindPlayButtons(app); bindAyahDay();
   const norm=s=>s.replace(/[\u064B-\u0652\u0670\u0640]/g,"")
@@ -2647,7 +2655,7 @@ function viewSettings(){
         <button class="toolbtn" id="uiPlus">A+</button>
       </div></div>
     <a class="setrow" href="#/about" style="display:flex">
-      <div><div class="t">عن التطبيق والمصادر والشروط والخصوصية</div><div class="d">كلها في صفحة واحدة — الإصدار ٣.٠</div></div>
+      <div><div class="t">عن التطبيق والمصادر والشروط والخصوصية</div><div class="d">كلها في صفحة واحدة — الإصدار ٣.١</div></div>
       <div style="color:var(--gold2);font-size:20px">⬅</div></a>
   </div>
   ${featuresHtml()}
@@ -2661,7 +2669,7 @@ function viewSettings(){
     <div style="color:var(--gold2);font-size:20px">⬅</div></a>
   <div class="card" style="margin-top:22px;text-align:center">
     <div style="font-family:'Amiri',serif;font-size:26px;color:var(--gold2)">المصحف</div>
-    <div class="note" style="margin-top:6px">الإصدار ٣.٠ — تطوير: محمد مسعود<br>
+    <div class="note" style="margin-top:6px">الإصدار ٣.١ — تطوير: محمد مسعود<br>
     تأسس في 29 ديسمبر 2026<br>
     نص القرآن بالرسم العثماني من Quran.com (نص Tanzil v1.1 — tanzil.net)،<br>والتلاوة بأصوات كبار القرّاء،<br>
     التفسير من التفسير الميسر عبر Quran.com، والأذكار والأدعية من حصن المسلم،<br>
@@ -4129,7 +4137,7 @@ function viewAbout(section){
   setNav("settings");
   app.innerHTML=`
   <div class="page-head"><a class="back" href="#/settings">➔</a>
-    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٣.٠ — المصادر والشروط والخصوصية في صفحة واحدة</div></div></div>
+    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٣.١ — المصادر والشروط والخصوصية في صفحة واحدة</div></div></div>
   <div class="about-jump">
     <button data-jump="secAbout">عن التطبيق والمصادر</button>
     <button data-jump="secTerms">الشروط والأحكام</button>
@@ -4140,7 +4148,7 @@ function viewAbout(section){
     <p style="text-align:center;color:var(--muted)">القرآن الكريم قراءة واستماعاً، مع مواقيت الصلاة والأذكار وخدمات إسلامية يومية.</p>
     <p><b>المطوّر:</b> محمد مسعود<br>
     <b>تأسس في:</b> 29 ديسمبر 2026<br>
-    <b>الإصدار:</b> ٣.٠</p>
+    <b>الإصدار:</b> ٣.١</p>
     <p><b>المصادر:</b></p>
     <ul style="margin:0;padding-inline-start:22px">
       <li>نص القرآن بالرسم العثماني: Quran.com (نص Tanzil v1.1)</li>
@@ -4198,7 +4206,7 @@ function viewAbout(section){
     <div style="font-size:16px;line-height:2">
       <b>المطوّر:</b> محمد مسعود<br>
       <b>تأسس في:</b> 29 ديسمبر 2026<br>
-      <b>الإصدار:</b> ٣.٠
+      <b>الإصدار:</b> ٣.١
     </div>
     <div style="font-weight:900;margin-top:14px">📩 تواصل معي</div>
     <div class="row" style="justify-content:center;margin-top:10px">
@@ -4461,8 +4469,8 @@ fetchPrayer().then(()=>startPrayerTicker(null))
    الإصدار الحالي مضمّن هنا، وبيتقارن بـversion.json من مستودع GitHub مباشرة (raw) عشان ما يتأخرش مع نشر GitHub Pages.
    لو في أحدث، يظهر شريط «في تحديث جديد» كل مرة التطبيق يفتح لحد ما يتحدّث
    (الإغلاق بيخفيه للمرة دي بس، من غير ما يتحفظ). */
-const MUSHAF_VERSION_CODE=21;
-const MUSHAF_VERSION_NAME="3.0";
+const MUSHAF_VERSION_CODE=22;
+const MUSHAF_VERSION_NAME="3.1";
 window.__MUSHAF_VERSION_CODE__=MUSHAF_VERSION_CODE;
 /* ===== عدّاد الأجهزة (زي خدماتي) =====
    رقم عشوائي مجهول لكل جهاز، بيتبعت مرة في اليوم لجدول mushaf_opens
@@ -4666,7 +4674,8 @@ document.addEventListener("visibilitychange",()=>{
 });
 window.addEventListener("online",()=>checkForUpdate());
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
-  navigator.serviceWorker.register("sw.js").catch(()=>{});
+  let swReloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(swReloaded)return;swReloaded=true;location.reload()});
+    navigator.serviceWorker.register("sw.js").then(r=>r.update()).catch(()=>{});
 }
 </script>
 </body>
