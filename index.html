@@ -1128,8 +1128,8 @@ body.ivory-home .ayah-day .ad-circles{justify-content:center}
   <button class="ux" id="updateClose" title="بعدين">✕</button>
 </div>
 <div class="sheet-wrap" id="sheetWrap"><div class="sheet" id="sheet"></div></div>
-<audio id="audio" preload="none"></audio>
-<audio id="adhanAudio" preload="none"></audio>
+<audio id="audio" preload="auto" playsinline></audio>
+<audio id="adhanAudio" preload="auto" playsinline></audio>
 
 <nav class="bottom" id="bottomNav">
   <a href="#/" data-nav="home"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></span>الرئيسية</a>
@@ -1716,23 +1716,48 @@ function updatePlayerUI(){
   const cur=document.querySelector(".ayah.playing");
   if(cur&&playState.playing) cur.scrollIntoView({block:"center",behavior:"smooth"});
 }
-async function playSurah(n,fromIdx){
-  try{
-    const data=await loadSurah(n,settings.reciter);
-    playState={surah:n,ayahs:data.ayahs,idx:fromIdx||0,playing:true,repeatLeft:(settings.repeat||1)-1};
-    playCurrentAyah();
-  }catch(e){toast("تعذر تحميل الصوت، تأكد من النت")}
+/* v3.0 iPhone fix: iOS Safari/PWA only allows play() inside the tap
+   itself. The old code awaited two network fetches first, so by the
+   time play() ran the tap was gone and iOS silently blocked it
+   (NotAllowedError). Now the audio URL is built locally and playback
+   starts synchronously in the same tap — no waiting on any API. */
+const RECITER_BITRATE={"ar.alafasy":128,"ar.mahermuaiqly":128,"ar.abdulbasitmurattal":192,"ar.abdulsamad":64,"ar.minshawi":128,"ar.minshawimujawwad":64,"ar.husary":128,"ar.husarymujawwad":128,"ar.abdurrahmaansudais":192,"ar.saoodshuraym":64,"ar.hudhaify":128,"ar.shaatree":128,"ar.ahmedajamy":128,"ar.hanirifai":192,"ar.muhammadayyoub":128,"ar.muhammadjibreel":128,"ar.abdullahbasfar":192,"ar.ibrahimakhbar":32,"ar.aymanswoaid":64};
+const AYAH_OFFSET=(()=>{const o=[0];let t=0;for(const s of SURAHS){o.push(t);t+=s[2]}return o})();
+function ayahAudioUrl(n,idx,reciter){
+  const br=RECITER_BITRATE[reciter]||128;
+  return "https://cdn.islamic.network/quran/audio/"+br+"/"+reciter+"/"+(AYAH_OFFSET[n]+idx+1)+".mp3";
+}
+function playSurah(n,fromIdx){
+  const count=SURAHS[n-1][2];
+  const ayahs=Array.from({length:count},(_,i)=>({num:i+1,audio:ayahAudioUrl(n,i,settings.reciter)}));
+  playState={surah:n,ayahs,idx:fromIdx||0,playing:true,repeatLeft:(settings.repeat||1)-1,errors:0};
+  playCurrentAyah(); /* synchronous — still inside the user's tap on iOS */
 }
 function playCurrentAyah(){
   if(!playState) return;
   store.set("lastRead",{surah:playState.surah,ayah:playState.idx+1});
   const a=playState.ayahs[playState.idx];
   if(!a||!a.audio){toast("لا يوجد صوت لهذه الآية");return}
-  audio.src=a.audio;
-  audio.play().then(()=>{playState.playing=true;updatePlayerUI()})
-    .catch(()=>{playState.playing=false;updatePlayerUI()});
+  if(audio.src!==a.audio)audio.src=a.audio;
+  const pr=audio.play();
+  if(pr&&pr.then)pr.then(()=>{if(playState){playState.playing=true;playState.errors=0;updatePlayerUI()}})
+    .catch(err=>{if(!playState)return;playState.playing=false;updatePlayerUI();
+      if(err&&err.name==="NotAllowedError")toast("اضغط زر التشغيل ▶ لبدء الصوت");
+      else if(err&&err.name!=="AbortError")toast("تعذر تشغيل الصوت، تأكد من النت")});
+  if("mediaSession" in navigator){try{
+    navigator.mediaSession.metadata=new MediaMetadata({title:"سورة "+SURAHS[playState.surah-1][1]+" — آية "+(playState.idx+1),artist:reciterName(settings.reciter),album:"المصحف"});
+  }catch(e){}}
   updatePlayerUI();
 }
+/* Unlock the adhan element on the first tap anywhere, so a scheduled
+   adhan can sound while the app is open on iPhone. */
+document.addEventListener("pointerdown",function unlockAdhan(){
+  document.removeEventListener("pointerdown",unlockAdhan);
+  const a=$("#adhanAudio"); if(!a||a.src)return;
+  a.muted=true; a.src=ADHAN_URL;
+  const pr=a.play();
+  if(pr&&pr.then)pr.then(()=>{a.pause();a.currentTime=0;a.muted=false}).catch(()=>{a.muted=false});
+},{once:true});
 audio.addEventListener("ended",()=>{
   if(!playState) return;
   if(playState.repeatLeft===undefined)playState.repeatLeft=(settings.repeat||1)-1;
@@ -1746,14 +1771,15 @@ audio.addEventListener("ended",()=>{
   else{playState.playing=false;updatePlayerUI()}
 });
 audio.addEventListener("error",()=>{
-  if(playState&&playState.playing){ /* تخطي آية لا تعمل */
-    if(playState.idx<playState.ayahs.length-1){playState.idx++;playCurrentAyah()}
-    else{playState.playing=false;updatePlayerUI()}
-  }
+  if(!playState||!playState.playing)return;
+  playState.errors=(playState.errors||0)+1;
+  if(playState.errors>=3){playState.playing=false;updatePlayerUI();toast("تعذر تشغيل الصوت، تأكد من النت");return}
+  if(playState.idx<playState.ayahs.length-1){playState.idx++;playCurrentAyah()}
+  else{playState.playing=false;updatePlayerUI()}
 });
 $("#pToggle").onclick=()=>{
   if(!playState) return;
-  if(audio.paused){audio.play();playState.playing=true}
+  if(audio.paused){const pr=audio.play();if(pr&&pr.catch)pr.catch(()=>{playState.playing=false;updatePlayerUI();toast("تعذر تشغيل الصوت، تأكد من النت")});playState.playing=true}
   else{audio.pause();playState.playing=false}
   updatePlayerUI();
 };
@@ -2621,7 +2647,7 @@ function viewSettings(){
         <button class="toolbtn" id="uiPlus">A+</button>
       </div></div>
     <a class="setrow" href="#/about" style="display:flex">
-      <div><div class="t">عن التطبيق والمصادر والشروط والخصوصية</div><div class="d">كلها في صفحة واحدة — الإصدار ٢.٩</div></div>
+      <div><div class="t">عن التطبيق والمصادر والشروط والخصوصية</div><div class="d">كلها في صفحة واحدة — الإصدار ٣.٠</div></div>
       <div style="color:var(--gold2);font-size:20px">⬅</div></a>
   </div>
   ${featuresHtml()}
@@ -2635,7 +2661,7 @@ function viewSettings(){
     <div style="color:var(--gold2);font-size:20px">⬅</div></a>
   <div class="card" style="margin-top:22px;text-align:center">
     <div style="font-family:'Amiri',serif;font-size:26px;color:var(--gold2)">المصحف</div>
-    <div class="note" style="margin-top:6px">الإصدار ٢.٩ — تطوير: محمد مسعود<br>
+    <div class="note" style="margin-top:6px">الإصدار ٣.٠ — تطوير: محمد مسعود<br>
     تأسس في 29 ديسمبر 2026<br>
     نص القرآن بالرسم العثماني من Quran.com (نص Tanzil v1.1 — tanzil.net)،<br>والتلاوة بأصوات كبار القرّاء،<br>
     التفسير من التفسير الميسر عبر Quran.com، والأذكار والأدعية من حصن المسلم،<br>
@@ -4103,7 +4129,7 @@ function viewAbout(section){
   setNav("settings");
   app.innerHTML=`
   <div class="page-head"><a class="back" href="#/settings">➔</a>
-    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٢.٩ — المصادر والشروط والخصوصية في صفحة واحدة</div></div></div>
+    <div><h1>عن التطبيق ℹ️</h1><div class="sub">المصحف — الإصدار ٣.٠ — المصادر والشروط والخصوصية في صفحة واحدة</div></div></div>
   <div class="about-jump">
     <button data-jump="secAbout">عن التطبيق والمصادر</button>
     <button data-jump="secTerms">الشروط والأحكام</button>
@@ -4114,7 +4140,7 @@ function viewAbout(section){
     <p style="text-align:center;color:var(--muted)">القرآن الكريم قراءة واستماعاً، مع مواقيت الصلاة والأذكار وخدمات إسلامية يومية.</p>
     <p><b>المطوّر:</b> محمد مسعود<br>
     <b>تأسس في:</b> 29 ديسمبر 2026<br>
-    <b>الإصدار:</b> ٢.٩</p>
+    <b>الإصدار:</b> ٣.٠</p>
     <p><b>المصادر:</b></p>
     <ul style="margin:0;padding-inline-start:22px">
       <li>نص القرآن بالرسم العثماني: Quran.com (نص Tanzil v1.1)</li>
@@ -4172,7 +4198,7 @@ function viewAbout(section){
     <div style="font-size:16px;line-height:2">
       <b>المطوّر:</b> محمد مسعود<br>
       <b>تأسس في:</b> 29 ديسمبر 2026<br>
-      <b>الإصدار:</b> ٢.٩
+      <b>الإصدار:</b> ٣.٠
     </div>
     <div style="font-weight:900;margin-top:14px">📩 تواصل معي</div>
     <div class="row" style="justify-content:center;margin-top:10px">
@@ -4435,8 +4461,8 @@ fetchPrayer().then(()=>startPrayerTicker(null))
    الإصدار الحالي مضمّن هنا، وبيتقارن بـversion.json من مستودع GitHub مباشرة (raw) عشان ما يتأخرش مع نشر GitHub Pages.
    لو في أحدث، يظهر شريط «في تحديث جديد» كل مرة التطبيق يفتح لحد ما يتحدّث
    (الإغلاق بيخفيه للمرة دي بس، من غير ما يتحفظ). */
-const MUSHAF_VERSION_CODE=20;
-const MUSHAF_VERSION_NAME="2.9";
+const MUSHAF_VERSION_CODE=21;
+const MUSHAF_VERSION_NAME="3.0";
 window.__MUSHAF_VERSION_CODE__=MUSHAF_VERSION_CODE;
 /* ===== عدّاد الأجهزة (زي خدماتي) =====
    رقم عشوائي مجهول لكل جهاز، بيتبعت مرة في اليوم لجدول mushaf_opens
