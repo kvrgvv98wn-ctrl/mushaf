@@ -1830,6 +1830,21 @@ function wirdState(){
     pct:Math.min(100,Math.round(w.done/TOTAL_AYAHS*100)),
     doneToday:w.lastDone===today.toDateString()};
 }
+function pushWidgetData(){
+  try{
+    if(!(window.Android&&Android.setWidgetData))return;
+    const w=wirdState(); const t=store.get("tasbeeh",{});
+    const DH=["سُبْحَانَ اللَّهِ","الْحَمْدُ لِلَّهِ","اللَّهُ أَكْبَرُ","لَا إِلَهَ إِلَّا اللَّهُ","أَسْتَغْفِرُ اللَّهَ","اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ"];
+    Android.setWidgetData(JSON.stringify({
+      wird:w?("الجزء "+arNum(Math.min(30,Math.floor(w.done/6236*30)+1))+" — صفحة "+arNum(Math.min(604,Math.floor(w.done/6236*604)+1))):"",
+      khatmaPct:w?w.pct:-1,
+      dhikr:DH[t.idx||0]||DH[0],
+      tasbihCount:(t.count||0)+(t.rounds||0)*(t.target||33),
+      page:w?Math.min(604,Math.floor(w.done/6236*604)+1):-1,
+      juz:w?Math.min(30,Math.floor(w.done/6236*30)+1):-1,
+      pagesLeft:w?Math.max(0,604-(Math.floor(w.done/6236*604)+1)):-1}));
+  }catch(e){}
+}
 function adhkarNow(){
   const h=new Date().getHours();
   if(prayerData){
@@ -1843,7 +1858,7 @@ function adhkarNow(){
   }
   return h<15?{tab:"morning",label:"وقت أذكار الصباح 🌅"}:{tab:"evening",label:"وقت أذكار المساء 🌙"};
 }
-function wirdCardHtml(compact){
+function wirdCardHtml(compact){pushWidgetData();
   const w=wirdState(); const a=adhkarNow();
   if(compact){
     if(!w)return `<a href="#/wird" class="card lastread" style="flex-direction:column;align-items:flex-start;height:100%">
@@ -2958,7 +2973,7 @@ function viewTasbeeh(){
   setNav("adhkar");
   const DHIKR=["سُبْحَانَ اللَّهِ","الْحَمْدُ لِلَّهِ","اللَّهُ أَكْبَرُ","لَا إِلَهَ إِلَّا اللَّهُ","أَسْتَغْفِرُ اللَّهَ","اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ"];
   let st=Object.assign({idx:0,target:33,count:0,total:0,rounds:0},store.get("tasbeeh",{}));
-  const save=()=>store.set("tasbeeh",st);
+  const save=()=>{store.set("tasbeeh",st);pushWidgetData()};
   app.innerHTML=`
   <div class="page-head"><a class="back" href="#/adhkar">➔</a>
     <div><h1>السبحة الإلكترونية 📿</h1><div class="sub">اضغط الدايرة مع كل مرة تقول الذكر</div></div></div>
@@ -4469,8 +4484,8 @@ fetchPrayer().then(()=>startPrayerTicker(null))
    الإصدار الحالي مضمّن هنا، وبيتقارن بـversion.json من مستودع GitHub مباشرة (raw) عشان ما يتأخرش مع نشر GitHub Pages.
    لو في أحدث، يظهر شريط «في تحديث جديد» كل مرة التطبيق يفتح لحد ما يتحدّث
    (الإغلاق بيخفيه للمرة دي بس، من غير ما يتحفظ). */
-const MUSHAF_VERSION_CODE=22;
-const MUSHAF_VERSION_NAME="3.1";
+const MUSHAF_VERSION_CODE=23;
+const MUSHAF_VERSION_NAME="3.2";
 window.__MUSHAF_VERSION_CODE__=MUSHAF_VERSION_CODE;
 /* ===== عدّاد الأجهزة (زي خدماتي) =====
    رقم عشوائي مجهول لكل جهاز، بيتبعت مرة في اليوم لجدول mushaf_opens
